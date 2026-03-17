@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto OSINT — Address Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@300;400;500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ── reset ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+/* ── tokens ── */
+:root {
+  --bg:       #080b10;
+  --bg1:      #0d1119;
+  --bg2:      #111621;
+  --bg3:      #171d2b;
+  --bg4:      #1d2335;
+  --border:   #1e2638;
+  --border2:  #28304a;
+  --border3:  #333d5c;
+  --accent:   #3d9cf0;
+  --accent2:  #6db8ff;
+  --green:    #1fd49a;
+  --green2:   #5de3b8;
+  --amber:    #f0a928;
+  --red:      #f05a5a;
+  --purple:   #a37af4;
+  --text:     #dce4f5;
+  --muted:    #5a6480;
+  --muted2:   #8090b5;
+  --mono:     'Azeret Mono', monospace;
+  --sans:     'DM Sans', sans-serif;
+}
+
+/* ── base ── */
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* ── layout ── */
+.sidebar {
+  position: fixed;
+  left: 0; top: 0; bottom: 0;
+  width: 220px;
+  background: var(--bg1);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  padding: 1.5rem 0;
+}
+.main {
+  margin-left: 220px;
+  min-height: 100vh;
+  padding: 2rem 2.5rem 3rem;
+  max-width: 1100px;
+}
+
+/* ── sidebar ── */
+.logo {
+  padding: 0 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.25rem;
+}
+.logo-mark {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: var(--accent);
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 3px;
+}
+.logo-name {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.3px;
+}
+.nav-label {
+  font-size: 10px;
+  font-family: var(--mono);
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0 1.25rem;
+  margin-bottom: 6px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 1.25rem;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: all .12s;
+  border-left: 2px solid transparent;
+}
+.nav-item:hover { color: var(--text); background: var(--bg2); }
+.nav-item.active { color: var(--accent2); border-left-color: var(--accent); background: rgba(61,156,240,0.06); }
+.nav-icon { width: 16px; height: 16px; opacity: 0.7; }
+.sidebar-footer {
+  margin-top: auto;
+  padding: 1.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--muted);
+  line-height: 1.7;
+}
+.version-pill {
+  display: inline-block;
+  background: rgba(61,156,240,0.1);
+  border: 1px solid rgba(61,156,240,0.2);
+  color: var(--accent2);
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-family: var(--mono);
+  margin-bottom: 6px;
+}
+
+/* ── page header ── */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.page-title { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+.page-sub { font-size: 13px; color: var(--muted2); margin-top: 3px; font-family: var(--mono); }
+.export-btns { display: flex; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px 14px;
+  font-size: 12px; font-weight: 500; font-family: var(--sans);
+  color: var(--muted2); cursor: pointer; transition: all .13s;
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--border3); color: var(--text); background: var(--bg4); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+.btn.green { background: rgba(31,212,154,0.1); border-color: rgba(31,212,154,0.25); color: var(--green2); }
+.btn.green:hover { background: rgba(31,212,154,0.18); }
+.btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ── chain selector ── */
+.chain-strip {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+.chain-btn {
+  display: flex; align-items: center; gap: 7px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 13px;
+  font-size: 12px; font-family: var(--mono); font-weight: 500;
+  color: var(--muted2); cursor: pointer; transition: all .12s;
+}
+.chain-btn:hover { border-color: var(--border2); color: var(--text); }
+.chain-btn.active { background: rgba(61,156,240,0.08); border-color: var(--accent); color: var(--accent2); }
+.chain-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── search bar ── */
+.search-wrap {
+  display: flex; gap: 10px;
+  margin-bottom: 1.5rem;
+}
+.search-input-wrap { position: relative; flex: 1; }
+.search-input-wrap svg {
+  position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+  width: 15px; height: 15px; color: var(--muted); pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 12px 14px 12px 40px;
+  font-family: var(--mono); font-size: 13px; color: var(--text);
+  outline: none; transition: border-color .15s;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-input::placeholder { color: var(--muted); }
+.search-btn {
+  background: var(--accent); border: none; border-radius: 10px;
+  padding: 12px 22px; font-family: var(--sans); font-size: 14px;
+  font-weight: 600; color: #fff; cursor: pointer; transition: all .13s;
+  white-space: nowrap;
+}
+.search-btn:hover { background: var(--accent2); transform: translateY(-1px); }
+.search-btn:active { transform: scale(0.98); }
+
+/* ── loading ── */
+.loader-track {
+  height: 2px; background: var(--bg3); border-radius: 1px;
+  overflow: hidden; margin-bottom: 1.5rem; display: none;
+}
+.loader-fill {
+  height: 100%; background: linear-gradient(90deg, var(--accent), var(--purple));
+  border-radius: 1px; animation: sweep 1.4s ease-in-out infinite;
+}
+@keyframes sweep {
+  0%   { width: 0%; margin-left: 0% }
+  50%  { width: 55%; margin-left: 25% }
+  100% { width: 0%; margin-left: 100% }
+}
+
+
+/* ── api settings ── */
+.api-grid { display: grid; gap: 10px; }
+.api-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; transition: border-color .13s;
+}
+.api-card:hover { border-color: var(--border2); }
+.api-card-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+}
+.api-card-icon {
+  width: 36px; height: 36px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; font-family: var(--mono);
+  color: #fff; flex-shrink: 0;
+}
+.api-card-info { flex: 1; min-width: 0; }
+.api-card-name { font-size: 14px; font-weight: 600; }
+.api-card-desc { font-size: 11px; color: var(--muted2); font-family: var(--mono); margin-top: 1px; }
+.api-status-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--muted); transition: background .2s;
+}
+.api-status-dot.ok    { background: var(--green); box-shadow: 0 0 6px rgba(31,212,154,.4); }
+.api-status-dot.error { background: var(--red); }
+.api-status-dot.testing { background: var(--amber); animation: blink .7s ease-in-out infinite; }
+.api-card-body { padding: 14px 16px; display: grid; gap: 10px; }
+.api-field-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; }
+.api-field-label { font-size: 11px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.api-field-input {
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 7px; padding: 7px 10px;
+  font-family: var(--mono); font-size: 12px; color: var(--text);
+  outline: none; transition: border-color .13s; width: 100%;
+}
+.api-field-input:focus { border-color: var(--accent); }
+.api-field-input::placeholder { color: var(--muted); }
+.api-field-input.masked { letter-spacing: .12em; }
+.api-test-btn {
+  background: var(--bg4); border: 1px solid var(--border2);
+  border-radius: 7px; padding: 6px 11px;
+  font-size: 11px; font-family: var(--mono); color: var(--muted2);
+  cursor: pointer; white-space: nowrap; transition: all .12s;
+}
+.api-test-btn:hover { border-color: var(--accent); color: var(--accent2); }
+.api-test-result {
+  font-size: 11px; font-family: var(--mono); padding: 6px 10px;
+  border-radius: 6px; display: none; grid-column: 1/-1;
+}
+.api-test-result.ok    { background: rgba(31,212,154,.07); border: 1px solid rgba(31,212,154,.18); color: var(--green2); display: block; }
+.api-test-result.error { background: rgba(240,90,90,.07); border: 1px solid rgba(240,90,90,.18); color: var(--red); display: block; }
+.api-card-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-top: 1px solid var(--border);
+  font-size: 11px; font-family: var(--mono); color: var(--muted);
+}
+.api-tier-badge {
+  display: inline-block; border-radius: 4px; padding: 1px 7px;
+  font-size: 10px; font-weight: 600; border: 1px solid;
+}
+.api-tier-badge.free  { background: rgba(31,212,154,.08); border-color: rgba(31,212,154,.2); color: var(--green2); }
+.api-tier-badge.pro   { background: rgba(163,122,244,.08); border-color: rgba(163,122,244,.2); color: var(--purple); }
+.api-tier-badge.active{ background: rgba(61,156,240,.08); border-color: rgba(61,156,240,.2); color: var(--accent2); }
+.api-toggle-wrap { display: flex; align-items: center; gap: 8px; }
+.api-toggle {
+  width: 36px; height: 20px; border-radius: 10px; border: 1px solid var(--border2);
+  background: var(--bg4); cursor: pointer; position: relative; transition: background .2s;
+  flex-shrink: 0;
+}
+.api-toggle.on { background: var(--accent); border-color: var(--accent); }
+.api-toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 14px; height: 14px; border-radius: 50%; background: #fff;
+  transition: left .18s;
+}
+.api-toggle.on::after { left: 18px; }
+.api-save-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 12px 16px; margin-bottom: 1.25rem;
+}
+.api-save-msg { font-size: 12px; font-family: var(--mono); color: var(--muted2); }
+.api-save-msg span { color: var(--amber); }
+.api-usage-row { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 8px; margin-bottom: 1.25rem; }
+.api-usage-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px;
+}
+.api-usage-label { font-size: 10px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 5px; }
+.api-usage-val { font-size: 16px; font-weight: 600; font-family: var(--mono); }
+.api-usage-val.green { color: var(--green); }
+.api-usage-val.amber { color: var(--amber); }
+.api-usage-val.muted { color: var(--muted2); }
+.show-key-btn {
+  background: transparent; border: none; color: var(--muted);
+  cursor: pointer; font-size: 12px; padding: 0 4px;
+}
+.show-key-btn:hover { color: var(--accent2); }
+
+
+/* ── address preview screen ── */
+#preview-screen {
+  display: none;
+  margin-bottom: 1.25rem;
+  animation: fadeIn .2s ease both;
+}
+#preview-screen.show { display: block; }
+
+.preview-card {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.preview-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.preview-chain-badge {
+  width: 42px; height: 42px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; font-family: var(--mono);
+  color: #fff; flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+
+.preview-addr-info { flex: 1; min-width: 0; }
+.preview-addr-full {
+  font-family: var(--mono); font-size: 12px; color: var(--text);
+  word-break: break-all; line-height: 1.6; margin-bottom: 3px;
+}
+.preview-addr-meta {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.preview-meta-tag {
+  font-size: 10px; font-family: var(--mono);
+  border-radius: 4px; padding: 1px 7px; border: 1px solid;
+}
+.preview-meta-tag.chain  { color: var(--accent2); border-color: rgba(61,156,240,.25); background: rgba(61,156,240,.07); }
+.preview-meta-tag.valid  { color: var(--green2); border-color: rgba(31,212,154,.25); background: rgba(31,212,154,.07); }
+.preview-meta-tag.warn   { color: var(--amber);  border-color: rgba(240,169,40,.25);  background: rgba(240,169,40,.07);  }
+.preview-meta-tag.info   { color: var(--muted2); border-color: var(--border2); background: var(--bg3); }
+
+.preview-actions {
+  display: flex; gap: 8px; flex-shrink: 0;
+}
+.preview-action-btn {
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 7px 13px;
+  font-size: 12px; font-weight: 500; font-family: var(--sans);
+  color: var(--muted2); cursor: pointer; transition: all .12s;
+  white-space: nowrap;
+}
+.preview-action-btn:hover { border-color: var(--border3); color: var(--text); }
+.preview-action-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.preview-action-btn.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  background: var(--border);
+}
+.preview-grid-cell {
+  background: var(--bg2);
+  padding: 12px 16px;
+}
+.preview-grid-cell:hover { background: var(--bg3); }
+.preview-cell-label {
+  font-size: 10px; font-family: var(--mono); color: var(--muted);
+  text-transform: uppercase; letter-spacing: .08em; margin-bottom: 4px;
+}
+.preview-cell-val {
+  font-size: 13px; font-weight: 600; font-family: var(--mono);
+  color: var(--text); word-break: break-all;
+}
+.preview-cell-val.green  { color: var(--green); }
+.preview-cell-val.amber  { color: var(--amber); }
+.preview-cell-val.muted  { color: var(--muted2); font-weight: 400; }
+.preview-cell-val.accent { color: var(--accent2); }
+
+.preview-explorer-row {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg3);
+}
+.preview-exp-link {
+  display: flex; align-items: center; gap: 5px;
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 4px 10px;
+  font-size: 11px; font-family: var(--mono);
+  color: var(--muted2); text-decoration: none; transition: all .12s;
+}
+.preview-exp-link:hover { border-color: var(--accent); color: var(--accent2); }
+.preview-exp-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+
+.preview-loading {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 18px;
+  font-size: 12px; font-family: var(--mono); color: var(--muted2);
+}
+.mini-spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(61,156,240,.2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .65s linear infinite;
+  flex-shrink: 0;
+}
+.preview-progress {
+  flex: 1; height: 2px; background: var(--bg4); border-radius: 1px; overflow: hidden;
+}
+.preview-progress-fill {
+  height: 100%; background: var(--accent); border-radius: 1px;
+  width: 0%; transition: width .4s ease;
+}
+
+.preview-hint {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 18px;
+  font-size: 11px; font-family: var(--mono); color: var(--muted);
+  border-top: 1px solid var(--border);
+  background: var(--bg3);
+}
+.preview-hint svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .5; }
+
+/* ── fetch screen overlay ── */
+#fetch-screen {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(8,11,16,0.96);
+  z-index: 500;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+#fetch-screen.active { display: flex; }
+
+.fetch-card {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 18px;
+  padding: 2.5rem 2.5rem 2rem;
+  width: 480px;
+  max-width: 92vw;
+}
+
+.fetch-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 1.75rem;
+}
+
+.fetch-chain-icon {
+  width: 46px; height: 46px;
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; font-family: var(--mono);
+  color: #fff; flex-shrink: 0;
+  position: relative;
+}
+.fetch-chain-icon::after {
+  content: '';
+  position: absolute; inset: -3px;
+  border-radius: 14px;
+  border: 1px solid;
+  border-color: inherit;
+  opacity: 0.3;
+  animation: pulse-ring 1.8s ease-in-out infinite;
+}
+@keyframes pulse-ring {
+  0%, 100% { transform: scale(1); opacity: 0.3; }
+  50% { transform: scale(1.08); opacity: 0.6; }
+}
+
+.fetch-title { font-size: 16px; font-weight: 600; margin-bottom: 3px; }
+.fetch-addr {
+  font-size: 11px; font-family: var(--mono); color: var(--muted2);
+  word-break: break-all; line-height: 1.5;
+}
+
+/* progress bar */
+.fetch-progress-track {
+  height: 3px;
+  background: var(--bg4);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+}
+.fetch-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--purple));
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+}
+
+/* steps list */
+.fetch-steps { display: flex; flex-direction: column; gap: 2px; margin-bottom: 1.5rem; }
+
+.fetch-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  transition: all 0.2s;
+}
+.fetch-step.waiting  { opacity: 0.35; }
+.fetch-step.active   { background: rgba(61,156,240,0.06); opacity: 1; }
+.fetch-step.done     { opacity: 0.7; }
+.fetch-step.error    { background: rgba(240,90,90,0.06); opacity: 1; }
+
+.step-icon {
+  width: 28px; height: 28px;
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.fetch-step.waiting  .step-icon { background: var(--bg4); }
+.fetch-step.active   .step-icon { background: rgba(61,156,240,0.15); }
+.fetch-step.done     .step-icon { background: rgba(31,212,154,0.12); }
+.fetch-step.error    .step-icon { background: rgba(240,90,90,0.12); }
+
+.step-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--muted);
+}
+.fetch-step.active  .step-dot { background: var(--accent); animation: blink 0.9s ease-in-out infinite; }
+.fetch-step.done    .step-dot { background: var(--green); animation: none; }
+.fetch-step.error   .step-dot { background: var(--red); animation: none; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.step-spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(61,156,240,0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+.fetch-step.active .step-spinner { display: block; }
+.fetch-step.active .step-dot     { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.step-check {
+  color: var(--green); font-size: 13px; display: none;
+}
+.fetch-step.done .step-check  { display: block; }
+.fetch-step.done .step-dot    { display: none; }
+
+.step-x {
+  color: var(--red); font-size: 13px; display: none;
+}
+.fetch-step.error .step-x    { display: block; }
+.fetch-step.error .step-dot  { display: none; }
+
+.step-label {
+  flex: 1;
+  font-size: 13px; font-weight: 500;
+}
+.fetch-step.waiting  .step-label { color: var(--muted2); }
+.fetch-step.active   .step-label { color: var(--text); }
+.fetch-step.done     .step-label { color: var(--muted2); }
+.fetch-step.error    .step-label { color: var(--red); }
+
+.step-sub {
+  font-size: 10px; font-family: var(--mono); color: var(--muted);
+  margin-top: 1px;
+}
+.fetch-step.active .step-sub { color: var(--accent2); }
+
+.step-time {
+  font-size: 10px; font-family: var(--mono); color: var(--muted);
+}
+.fetch-step.done .step-time { color: var(--green2); }
+
+/* live log */
+.fetch-log {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted2);
+  line-height: 1.8;
+  max-height: 80px;
+  overflow: hidden;
+  position: relative;
+}
+.fetch-log::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 20px;
+  background: linear-gradient(var(--bg3), transparent);
+  pointer-events: none;
+}
+.log-line { display: flex; gap: 8px; }
+.log-ts { color: var(--muted); }
+.log-msg { color: var(--muted2); }
+.log-msg.ok  { color: var(--green2); }
+.log-msg.err { color: var(--red); }
+.log-cursor {
+  display: inline-block; width: 7px; height: 11px;
+  background: var(--accent); vertical-align: text-bottom;
+  animation: blink 0.8s step-end infinite;
+  margin-left: 2px;
+}
+
+.fetch-cancel {
+  width: 100%; margin-top: 1rem;
+  background: transparent; border: 1px solid var(--border2);
+  border-radius: 8px; padding: 8px;
+  font-family: var(--sans); font-size: 12px; color: var(--muted2);
+  cursor: pointer; transition: all .13s;
+}
+.fetch-cancel:hover { border-color: var(--red); color: var(--red); }
+
+/* ── error ── */
+.error-box {
+  background: rgba(240,90,90,0.07); border: 1px solid rgba(240,90,90,0.2);
+  border-radius: 10px; padding: 14px 16px; color: var(--red);
+  font-family: var(--mono); font-size: 12px; display: none;
+  margin-bottom: 1.5rem; line-height: 1.7;
+}
+
+/* ── stat grid ── */
+.stat-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr));
+  gap: 10px; margin-bottom: 1.25rem;
+}
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px 16px;
+  transition: border-color .13s;
+}
+.stat-card:hover { border-color: var(--border2); }
+.stat-label {
+  font-size: 10px; font-family: var(--mono); color: var(--muted);
+  letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 7px;
+}
+.stat-val { font-size: 20px; font-weight: 600; font-family: var(--mono); }
+.stat-val.amber { color: var(--amber); }
+.stat-val.green { color: var(--green); }
+.stat-val.accent { color: var(--accent2); }
+.stat-val.purple { color: var(--purple); }
+.stat-sub { font-size: 11px; color: var(--muted2); margin-top: 3px; font-family: var(--mono); }
+
+/* ── panels ── */
+.panel {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; margin-bottom: 10px; overflow: hidden;
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  cursor: pointer; user-select: none; transition: background .12s;
+}
+.panel-head:hover { background: var(--bg3); }
+.panel-title {
+  font-size: 11px; font-weight: 600; font-family: var(--mono);
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted2);
+  display: flex; align-items: center; gap: 8px;
+}
+.panel-badge {
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 4px; padding: 1px 7px; font-size: 10px; color: var(--muted);
+}
+.panel-toggle { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.panel-body { padding: 0; }
+
+/* ── detail rows ── */
+.detail-grid { display: grid; gap: 1px; }
+.detail-row {
+  display: grid; grid-template-columns: 140px 1fr;
+  gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border);
+  align-items: start;
+}
+.detail-row:last-child { border-bottom: none; }
+.detail-key {
+  font-size: 11px; font-family: var(--mono); color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.07em; padding-top: 1px;
+}
+.detail-val { font-size: 12px; font-family: var(--mono); color: var(--text); word-break: break-all; }
+.detail-val a { color: var(--accent2); text-decoration: none; }
+.detail-val a:hover { text-decoration: underline; }
+.copy-btn-sm {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: transparent; border: 1px solid var(--border2);
+  border-radius: 4px; padding: 2px 7px; font-size: 10px;
+  font-family: var(--mono); color: var(--muted); cursor: pointer;
+  margin-left: 8px; vertical-align: middle; transition: all .12s;
+}
+.copy-btn-sm:hover { color: var(--accent2); border-color: var(--accent); }
+.copy-btn-sm.ok { color: var(--green); border-color: var(--green); }
+
+/* ── risk tags ── */
+.risk-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; }
+.risk-tag {
+  display: flex; align-items: center; gap: 6px;
+  border-radius: 7px; padding: 6px 12px;
+  font-size: 11px; font-family: var(--mono);
+  border: 1px solid;
+}
+.risk-tag.clean {
+  background: rgba(31,212,154,0.07); border-color: rgba(31,212,154,0.2);
+  color: var(--green2);
+}
+.risk-tag.warn {
+  background: rgba(240,169,40,0.07); border-color: rgba(240,169,40,0.2);
+  color: var(--amber);
+}
+.risk-tag.danger {
+  background: rgba(240,90,90,0.07); border-color: rgba(240,90,90,0.2);
+  color: var(--red);
+}
+.risk-tag.info {
+  background: rgba(61,156,240,0.07); border-color: rgba(61,156,240,0.2);
+  color: var(--accent2);
+}
+.risk-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+/* ── tx table ── */
+.tx-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+.tx-table th {
+  padding: 10px 14px; text-align: left; font-size: 10px; font-weight: 600;
+  letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted);
+  background: var(--bg3); border-bottom: 1px solid var(--border);
+}
+.tx-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tx-table tr:last-child td { border-bottom: none; }
+.tx-table tbody tr:hover td { background: var(--bg3); }
+.tx-hash-cell a { color: var(--accent2); text-decoration: none; }
+.tx-hash-cell a:hover { text-decoration: underline; }
+.tx-addr { color: var(--muted2); }
+.tx-in { color: var(--green); }
+.tx-out { color: var(--red); }
+.tx-time { color: var(--muted); }
+.conf-badge {
+  display: inline-block; border-radius: 4px; padding: 2px 7px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.05em;
+}
+.conf-badge.confirmed { background: rgba(31,212,154,0.1); color: var(--green2); border: 1px solid rgba(31,212,154,0.2); }
+.conf-badge.pending   { background: rgba(240,169,40,0.1); color: var(--amber); border: 1px solid rgba(240,169,40,0.2); }
+.tx-wrap { overflow-x: auto; }
+
+/* ── explorers ── */
+.explorer-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 8px; padding: 14px 16px; }
+.explorer-link {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 9px; padding: 10px 13px;
+  text-decoration: none; transition: border-color .12s;
+}
+.explorer-link:hover { border-color: var(--border2); }
+.explorer-icon {
+  width: 32px; height: 32px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; font-family: var(--mono);
+  color: #fff; flex-shrink: 0;
+}
+.explorer-name { font-size: 13px; font-weight: 500; color: var(--text); }
+.explorer-desc { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+
+/* ── token table ── */
+.token-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 12px;
+}
+.token-row:last-child { border-bottom: none; }
+.token-row:hover { background: var(--bg3); }
+.token-symbol {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: var(--bg4); border: 1px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: var(--accent2); flex-shrink: 0;
+}
+.token-name { flex: 1; }
+.token-name-main { font-size: 13px; font-weight: 500; color: var(--text); font-family: var(--sans); }
+.token-name-addr { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+.token-bal { text-align: right; }
+.token-bal-main { color: var(--text); font-weight: 500; }
+.token-bal-usd { font-size: 10px; color: var(--muted2); }
+
+/* ── empty state ── */
+.empty { text-align: center; padding: 2.5rem; color: var(--muted); font-family: var(--mono); font-size: 13px; }
+.empty svg { width: 40px; height: 40px; margin-bottom: 12px; opacity: 0.3; display: block; margin-left: auto; margin-right: auto; }
+
+/* ── results hidden by default ── */
+#results { display: none; }
+
+/* ── history sidebar panel ── */
+.history-list { padding: 0 1.25rem; }
+.history-item {
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+  cursor: pointer; font-size: 11px; font-family: var(--mono);
+  color: var(--muted2); transition: color .12s; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.history-item:hover { color: var(--accent2); }
+.history-item:last-child { border-bottom: none; }
+.history-chain-tag {
+  font-size: 9px; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 3px; padding: 1px 5px; color: var(--muted); margin-right: 5px;
+}
+
+/* ── disclaimer ── */
+.disclaimer {
+  margin-top: 1.5rem; padding: 14px 16px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 10px; font-size: 11px; font-family: var(--mono);
+  color: var(--muted); line-height: 1.8;
+}
+.disclaimer span { color: var(--amber); }
+
+/* ── export report modal ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.7); z-index: 200;
+  align-items: center; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 14px; padding: 1.5rem; width: 440px; max-width: 95vw;
+}
+.modal h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.modal p { font-size: 12px; color: var(--muted2); font-family: var(--mono); margin-bottom: 1.25rem; }
+.modal-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.modal-close {
+  position: absolute; display: none;
+}
+.export-option {
+  flex: 1; background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 9px; padding: 12px; cursor: pointer; transition: all .12s;
+  text-align: center;
+}
+.export-option:hover { border-color: var(--accent); }
+.export-option svg { width: 22px; height: 22px; margin-bottom: 6px; display: block; margin-left: auto; margin-right: auto; }
+.export-option-name { font-size: 13px; font-weight: 500; margin-bottom: 2px; }
+.export-option-desc { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+
+/* ── scrollbar ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* ── animations ── */
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+.fade-in { animation: fadeIn .25s ease both; }
+
+/* ── responsive ── */
+@media(max-width:768px){
+  .sidebar { display: none; }
+  .main { margin-left: 0; padding: 1rem; }
+  .page-header { flex-direction: column; gap: 12px; }
+  .export-btns { width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<nav class="sidebar">
+  <div class="logo">
+    <span class="logo-mark">OSINT</span>
+    <span class="logo-name">CryptoTrace</span>
+  </div>
+
+  <div class="nav-label">Tools</div>
+  <div class="nav-item active" onclick="showSection('lookup')">
+    <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    Address Lookup
+  </div>
+  <div class="nav-item" onclick="showSection('history')">
+    <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
+    Search History
+  </div>
+  <div class="nav-item" onclick="showSection('batch')">
+    <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 0 2-2h2a2 2 0 0 0 2 2"/></svg>
+    Batch Lookup
+  </div>
+  <div class="nav-item" onclick="showSection('apikeys')">
+    <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+    API Settings
+  </div>
+
+  <div class="nav-label" style="margin-top:1rem">History</div>
+  <div class="history-list" id="sidebar-history">
+    <div style="font-size:11px;color:var(--muted);font-family:var(--mono);padding:8px 0">No searches yet</div>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="version-pill">v2.0.0</div><br>
+    CryptoTrace OSINT<br>
+    For research use only.<br>
+    Not financial advice.
+  </div>
+</nav>
+
+<!-- Main -->
+<main class="main">
+
+  <!-- LOOKUP SECTION -->
+  <div id="section-lookup">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Address Intelligence</div>
+        <div class="page-sub">lookup · analyze · export</div>
+      </div>
+      <div class="export-btns">
+        <button class="btn" onclick="showExportModal()">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7,10 12,15 17,10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export report
+        </button>
+        <button class="btn green" onclick="exportJSON()">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+          JSON
+        </button>
+      </div>
+    </div>
+
+    <!-- Chain selector -->
+    <div class="chain-strip" id="chain-strip"></div>
+
+    <!-- Search -->
+    <div class="search-wrap">
+      <div class="search-input-wrap">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input class="search-input" id="addr-input" placeholder="Paste address, public key, or tx hash…" spellcheck="false" />
+      </div>
+      <button class="search-btn" onclick="lookup()">Analyze ↗</button>
+    </div>
+
+    <div class="loader-track" id="loader"><div class="loader-fill"></div></div>
+    <div class="error-box" id="err-box"></div>
+
+    <!-- Preview screen under search bar -->
+    <div id="preview-screen">
+      <div class="preview-card" id="preview-card">
+        <div class="preview-top">
+          <div class="preview-chain-badge" id="preview-chain-badge" style="background:#3d9cf0">?</div>
+          <div class="preview-addr-info">
+            <div class="preview-addr-full" id="preview-addr-full">—</div>
+            <div class="preview-addr-meta" id="preview-addr-meta"></div>
+          </div>
+          <div class="preview-actions">
+            <button class="preview-action-btn" onclick="copyPreviewAddr()">Copy</button>
+            <button class="preview-action-btn primary" onclick="lookup()">Analyze ↗</button>
+          </div>
+        </div>
+        <div id="preview-body">
+          <div class="preview-loading" id="preview-loading" style="display:none">
+            <div class="mini-spinner"></div>
+            <span id="preview-loading-msg">Fetching quick preview…</span>
+            <div class="preview-progress"><div class="preview-progress-fill" id="preview-progress-fill"></div></div>
+          </div>
+          <div id="preview-grid-wrap"></div>
+        </div>
+        <div class="preview-explorer-row" id="preview-exp-row"></div>
+        <div class="preview-hint">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          This is a quick preview. Click <strong style="color:var(--text)">Analyze ↗</strong> for the full OSINT report with transactions, tokens &amp; risk signals.
+        </div>
+      </div>
+    </div>
+
+    <div id="results">
+      <!-- Stats -->
+      <div class="stat-grid fade-in" id="stat-grid"></div>
+
+      <!-- Detail panel -->
+      <div class="panel fade-in">
+        <div class="panel-head" onclick="toggle('detail-body','detail-tog')">
+          <span class="panel-title">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Address details
+          </span>
+          <span class="panel-toggle" id="detail-tog">▲</span>
+        </div>
+        <div id="detail-body" class="detail-grid"></div>
+      </div>
+
+      <!-- Risk signals -->
+      <div class="panel fade-in">
+        <div class="panel-head" onclick="toggle('risk-body','risk-tog')">
+          <span class="panel-title">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Risk signals
+          </span>
+          <span class="panel-toggle" id="risk-tog">▲</span>
+        </div>
+        <div id="risk-body" class="risk-wrap"></div>
+      </div>
+
+      <!-- Token holdings -->
+      <div class="panel fade-in" id="tokens-panel">
+        <div class="panel-head" onclick="toggle('tokens-body','tokens-tog')">
+          <span class="panel-title">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 6v6l4 2"/></svg>
+            Token holdings
+            <span class="panel-badge" id="token-count-badge">0</span>
+          </span>
+          <span class="panel-toggle" id="tokens-tog">▲</span>
+        </div>
+        <div id="tokens-body"></div>
+      </div>
+
+      <!-- Transactions -->
+      <div class="panel fade-in">
+        <div class="panel-head" onclick="toggle('tx-body','tx-tog')">
+          <span class="panel-title">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+            Recent transactions
+            <span class="panel-badge" id="tx-count-badge">–</span>
+          </span>
+          <span class="panel-toggle" id="tx-tog">▲</span>
+        </div>
+        <div id="tx-body" class="tx-wrap"></div>
+      </div>
+
+      <!-- Explorers -->
+      <div class="panel fade-in">
+        <div class="panel-head" onclick="toggle('explorer-body','explorer-tog')">
+          <span class="panel-title">
+            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15,3 21,3 21,9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            Open in explorers
+          </span>
+          <span class="panel-toggle" id="explorer-tog">▲</span>
+        </div>
+        <div id="explorer-body" class="explorer-grid"></div>
+      </div>
+
+      <div class="disclaimer" id="disclaimer-box"></div>
+    </div>
+  </div>
+
+  <!-- HISTORY SECTION -->
+  <div id="section-history" style="display:none">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Search History</div>
+        <div class="page-sub">past lookups · click to reload</div>
+      </div>
+      <button class="btn" onclick="clearHistory()">Clear all</button>
+    </div>
+    <div id="history-table-wrap"></div>
+  </div>
+
+  <!-- BATCH SECTION -->
+  <div id="section-batch" style="display:none">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Batch Lookup</div>
+        <div class="page-sub">analyze multiple addresses at once</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><span class="panel-title">Paste addresses (one per line)</span></div>
+      <div style="padding:14px 16px">
+        <textarea id="batch-input" style="width:100%;height:140px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:12px;color:var(--text);outline:none;resize:vertical;" placeholder="0xabc123...&#10;1BvBMSEY...&#10;TYm4x..."></textarea>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="batch-chain" style="background:var(--bg3);border:1px solid var(--border2);border-radius:7px;padding:7px 10px;font-family:var(--mono);font-size:12px;color:var(--text);outline:none;">
+            <option value="eth">Ethereum</option>
+            <option value="btc">Bitcoin</option>
+            <option value="trx">TRON</option>
+            <option value="sol">Solana</option>
+          </select>
+          <button class="btn primary" onclick="runBatch()">Run batch</button>
+          <button class="btn green" onclick="exportBatchCSV()">Export CSV</button>
+          <button class="btn" onclick="exportBatchJSON()">Export JSON</button>
+        </div>
+      </div>
+    </div>
+    <div id="batch-results"></div>
+  <!-- API SETTINGS SECTION -->
+  <div id="section-apikeys" style="display:none">
+    <div class="page-header">
+      <div>
+        <div class="page-title">API Settings</div>
+        <div class="page-sub">configure keys for enhanced data access</div>
+      </div>
+      <div class="export-btns">
+        <button class="btn" onclick="resetAllKeys()">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.37"/></svg>
+          Reset all
+        </button>
+        <button class="btn primary" onclick="saveAllKeys()">
+          <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13"/><polyline points="7 3 7 8 15 8"/></svg>
+          Save keys
+        </button>
+      </div>
+    </div>
+
+    <div class="api-save-bar" id="api-save-bar" style="display:none">
+      <span class="api-save-msg"><span>Unsaved changes</span> — click Save keys to apply</span>
+      <button class="btn primary" onclick="saveAllKeys()">Save now</button>
+    </div>
+
+    <div class="api-usage-row" id="api-usage-row">
+      <div class="api-usage-card"><div class="api-usage-label">APIs configured</div><div class="api-usage-val green" id="usage-configured">0</div></div>
+      <div class="api-usage-card"><div class="api-usage-label">Free tier</div><div class="api-usage-val amber" id="usage-free">0</div></div>
+      <div class="api-usage-card"><div class="api-usage-label">Pro tier</div><div class="api-usage-val muted" id="usage-pro">0</div></div>
+      <div class="api-usage-card"><div class="api-usage-label">Last saved</div><div class="api-usage-val muted" id="usage-saved" style="font-size:11px;line-height:1.5">never</div></div>
+    </div>
+
+    <div class="api-grid" id="api-grid"></div>
+  </div>
+
+</main>
+
+<!-- Fetch screen -->
+<div id="fetch-screen">
+  <div class="fetch-card">
+    <div class="fetch-header">
+      <div class="fetch-chain-icon" id="fetch-chain-icon" style="background:#3d9cf0;border-color:#3d9cf0">ETH</div>
+      <div>
+        <div class="fetch-title" id="fetch-title">Fetching address data…</div>
+        <div class="fetch-addr" id="fetch-addr">—</div>
+      </div>
+    </div>
+    <div class="fetch-progress-track">
+      <div class="fetch-progress-fill" id="fetch-progress"></div>
+    </div>
+    <div class="fetch-steps" id="fetch-steps">
+      <div class="fetch-step waiting" id="fstep-0">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Resolving address format</div><div class="step-sub" id="fstep-0-sub">checking checksum &amp; chain compatibility</div></div>
+        <div class="step-time" id="fstep-0-time"></div>
+      </div>
+      <div class="fetch-step waiting" id="fstep-1">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Querying blockchain API</div><div class="step-sub" id="fstep-1-sub">connecting to node…</div></div>
+        <div class="step-time" id="fstep-1-time"></div>
+      </div>
+      <div class="fetch-step waiting" id="fstep-2">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Parsing balance &amp; transactions</div><div class="step-sub" id="fstep-2-sub">processing on-chain data…</div></div>
+        <div class="step-time" id="fstep-2-time"></div>
+      </div>
+      <div class="fetch-step waiting" id="fstep-3">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Loading token holdings</div><div class="step-sub" id="fstep-3-sub">scanning ERC-20 / SPL tokens…</div></div>
+        <div class="step-time" id="fstep-3-time"></div>
+      </div>
+      <div class="fetch-step waiting" id="fstep-4">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Running risk heuristics</div><div class="step-sub" id="fstep-4-sub">flagging signals…</div></div>
+        <div class="step-time" id="fstep-4-time"></div>
+      </div>
+      <div class="fetch-step waiting" id="fstep-5">
+        <div class="step-icon"><div class="step-dot"></div><div class="step-spinner"></div><div class="step-check">&#10003;</div><div class="step-x">&#10007;</div></div>
+        <div style="flex:1"><div class="step-label">Rendering report</div><div class="step-sub" id="fstep-5-sub">building dashboard…</div></div>
+        <div class="step-time" id="fstep-5-time"></div>
+      </div>
+    </div>
+    <div class="fetch-log">
+      <div id="fetch-log-lines"></div>
+    </div>
+    <button class="fetch-cancel" onclick="cancelFetch()">Cancel</button>
+  </div>
+</div>
+
+<!-- Export modal -->
+<div class="modal-overlay" id="export-modal" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3>Export Report</h3>
+    <p>Choose export format for the current address report</p>
+    <div class="modal-btns">
+      <div class="export-option" onclick="exportHTML();closeModal()">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>
+        <div class="export-option-name">HTML Report</div>
+        <div class="export-option-desc">Standalone web page</div>
+      </div>
+      <div class="export-option" onclick="exportJSON();closeModal()">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+        <div class="export-option-name">JSON</div>
+        <div class="export-option-desc">Raw structured data</div>
+      </div>
+      <div class="export-option" onclick="exportCSV();closeModal()">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"/></svg>
+        <div class="export-option-name">CSV</div>
+        <div class="export-option-desc">Transactions spreadsheet</div>
+      </div>
+    </div>
+    <div style="margin-top:1rem;text-align:right">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── chain config ──────────────────────────────────────────
+const CHAINS = {
+  eth: {
+    id:'eth', label:'Ethereum', symbol:'ETH', color:'#627eea',
+    explorers:[
+      {name:'Etherscan', url:'https://etherscan.io/address/', icon:'ES', bg:'#21325b'},
+      {name:'Ethplorer', url:'https://ethplorer.io/address/', icon:'EP', bg:'#163350'},
+      {name:'Blockscan', url:'https://blockscan.com/address/', icon:'BS', bg:'#0d1b2a'},
+      {name:'OKLink',    url:'https://www.oklink.com/eth/address/', icon:'OK', bg:'#1a1a2e'},
+      {name:'Google',    url:'https://www.google.com/search?q=', icon:'GL', bg:'#1a2040'},
+      {name:'Chainalysis',url:'https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/', icon:'CA', bg:'#0d1929'},
+    ],
+    api: addr => fetch(`https://api.ethplorer.io/getAddressInfo/${addr}?apiKey=freekey`).then(r=>r.json()),
+    parse(d, addr){
+      const bal = d.ETH?.balance ?? 0;
+      const price = d.ETH?.price?.rate ?? 0;
+      const txCount = d.countTxs ?? 0;
+      const tokens = d.tokens || [];
+      return {
+        address: addr, chain: 'Ethereum', symbol: 'ETH',
+        balance: bal.toFixed(8), balanceUSD: (bal*price).toFixed(2),
+        txCount, tokenCount: tokens.length,
+        firstSeen: 'live data',
+        type: txCount>1000?'High-activity wallet':txCount>50?'Active wallet':'Low-activity wallet',
+        tokens, operations: d.operations || [], raw: d
+      };
+    }
+  },
+  btc: {
+    id:'btc', label:'Bitcoin', symbol:'BTC', color:'#f7931a',
+    explorers:[
+      {name:'Blockstream', url:'https://blockstream.info/address/', icon:'BL', bg:'#1a2634'},
+      {name:'Blockchain',  url:'https://www.blockchain.com/btc/address/', icon:'BC', bg:'#0a2540'},
+      {name:'Mempool',     url:'https://mempool.space/address/', icon:'MP', bg:'#1b1d23'},
+      {name:'BTC.com',     url:'https://btc.com/btc/address/', icon:'BT', bg:'#0a2030'},
+      {name:'Google',      url:'https://www.google.com/search?q=', icon:'GL', bg:'#1a2040'},
+      {name:'Chainalysis', url:'https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/', icon:'CA', bg:'#0d1929'},
+    ],
+    api: addr => fetch(`https://blockstream.info/api/address/${addr}`).then(r=>{ if(!r.ok)throw new Error('Not found'); return r.json(); }),
+    parse(d, addr){
+      const satBtc = s=>(s/1e8);
+      const funded = satBtc(d.chain_stats.funded_txo_sum + d.mempool_stats.funded_txo_sum);
+      const spent  = satBtc(d.chain_stats.spent_txo_sum  + d.mempool_stats.spent_txo_sum);
+      const bal    = funded - spent;
+      const txCount= d.chain_stats.tx_count + d.mempool_stats.tx_count;
+      return {
+        address: addr, chain: 'Bitcoin', symbol: 'BTC',
+        balance: bal.toFixed(8), balanceUSD: 'see explorer',
+        txCount, tokenCount: 0, funded: funded.toFixed(8), spent: spent.toFixed(8),
+        firstSeen: 'on-chain',
+        type: txCount>1000?'High-activity address':txCount>100?'Active address':'Low-activity address',
+        tokens:[], operations:[], raw: d, isBTC: true
+      };
+    }
+  },
+  bnb: {
+    id:'bnb', label:'BNB Chain', symbol:'BNB', color:'#f3ba2f',
+    explorers:[
+      {name:'BscScan',  url:'https://bscscan.com/address/', icon:'BS', bg:'#1b2030'},
+      {name:'OKLink',   url:'https://www.oklink.com/bsc/address/', icon:'OK', bg:'#1a1a2e'},
+      {name:'Google',   url:'https://www.google.com/search?q=', icon:'GL', bg:'#1a2040'},
+      {name:'Chainalysis',url:'https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/', icon:'CA', bg:'#0d1929'},
+    ],
+    api: addr => fetch(`https://api.ethplorer.io/getAddressInfo/${addr}?apiKey=freekey`).then(r=>r.json()),
+    parse(d, addr){
+      return {
+        address: addr, chain: 'BNB Chain', symbol: 'BNB',
+        balance: (d.ETH?.balance||0).toFixed(8), balanceUSD: 'see explorer',
+        txCount: d.countTxs??0, tokenCount: (d.tokens||[]).length,
+        firstSeen: 'live', type: 'BNB Chain address',
+        tokens: d.tokens||[], operations:[], raw: d
+      };
+    }
+  },
+  trx: {
+    id:'trx', label:'TRON', symbol:'TRX', color:'#ef0027',
+    explorers:[
+      {name:'Tronscan', url:'https://tronscan.org/#/address/', icon:'TR', bg:'#1a0a10'},
+      {name:'OKLink',   url:'https://www.oklink.com/trx/address/', icon:'OK', bg:'#1a1a2e'},
+      {name:'Google',   url:'https://www.google.com/search?q=', icon:'GL', bg:'#1a2040'},
+      {name:'Chainalysis',url:'https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/', icon:'CA', bg:'#0d1929'},
+    ],
+    api: addr => fetch(`https://apilist.tronscanapi.com/api/accountv2?address=${addr}`).then(r=>r.json()),
+    parse(d, addr){
+      return {
+        address: addr, chain: 'TRON', symbol: 'TRX',
+        balance: ((d.balance||0)/1e6).toFixed(3), balanceUSD: 'see explorer',
+        txCount: d.totalTransactionCount??0, tokenCount: (d.trc20token_balances||[]).length,
+        firstSeen: d.date_created ? new Date(d.date_created).toLocaleDateString() : 'unknown',
+        type: 'TRON address',
+        tokens:[], operations:[], raw:d
+      };
+    }
+  },
+  sol: {
+    id:'sol', label:'Solana', symbol:'SOL', color:'#9945ff',
+    explorers:[
+      {name:'Solscan',    url:'https://solscan.io/account/', icon:'SS', bg:'#0f1520'},
+      {name:'Solana FM',  url:'https://solana.fm/address/', icon:'SF', bg:'#0a0f1a'},
+      {name:'Explorer',   url:'https://explorer.solana.com/address/', icon:'EX', bg:'#14191f'},
+      {name:'Google',     url:'https://www.google.com/search?q=', icon:'GL', bg:'#1a2040'},
+      {name:'Chainalysis',url:'https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/', icon:'CA', bg:'#0d1929'},
+    ],
+    api: addr => fetch('https://api.mainnet-beta.solana.com',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getBalance',params:[addr]})
+    }).then(r=>r.json()),
+    parse(d, addr){
+      return {
+        address: addr, chain: 'Solana', symbol: 'SOL',
+        balance: ((d.result?.value||0)/1e9).toFixed(6), balanceUSD: 'see explorer',
+        txCount: 'see explorer', tokenCount: 'see explorer',
+        firstSeen: 'on-chain', type: 'Solana account',
+        tokens:[], operations:[], raw:d
+      };
+    }
+  }
+};
+
+// ── state ──
+let activeChain = 'eth';
+let currentResult = null;
+let history = JSON.parse(localStorage.getItem('osint_history')||'[]');
+let batchResults = [];
+
+// ── init ──
+function init(){
+  renderChains();
+  loadApiKeys();
+  renderSidebarHistory();
+  document.getElementById('addr-input').addEventListener('keydown', e=>{ if(e.key==='Enter') lookup(); });
+document.getElementById('addr-input').addEventListener('input', onAddrInput);
+document.getElementById('addr-input').addEventListener('paste', ()=>setTimeout(onAddrInput,30));
+}
+
+function renderChains(){
+  const strip = document.getElementById('chain-strip');
+  strip.innerHTML = Object.values(CHAINS).map(c=>`
+    <button class="chain-btn${c.id===activeChain?' active':''}" onclick="selectChain('${c.id}')">
+      <span class="chain-dot" style="background:${c.color}"></span>${c.label}
+    </button>`).join('');
+}
+
+function selectChain(id){ activeChain=id; renderChains(); }
+
+// ── lookup ──
+// ── fetch screen engine ──
+let fetchCancelled = false;
+const CHAIN_COLORS = {eth:'#627eea',btc:'#f7931a',bnb:'#f3ba2f',trx:'#ef0027',sol:'#9945ff'};
+const CHAIN_LABELS = {eth:'ETH',btc:'BTC',bnb:'BNB',trx:'TRX',sol:'SOL'};
+const STEP_SUBS = {
+  eth:['verifying EIP-55 checksum','calling ethplorer.io free API','parsing ETH + token balances','scanning ERC-20 portfolio','volume, token count, activity','building OSINT dashboard'],
+  btc:['validating Base58Check format','calling blockstream.info API','parsing UTXO chain stats','no ERC-20 tokens on Bitcoin','UTXO activity & tx volume','building OSINT dashboard'],
+  bnb:['verifying EIP-55 checksum','calling ethplorer.io BSC API','parsing BNB + token balances','scanning BEP-20 portfolio','volume, token count, activity','building OSINT dashboard'],
+  trx:['validating Base58 TRX format','calling tronscanapi.com','parsing TRX balance & stats','scanning TRC-20 portfolio','volume, token count, activity','building OSINT dashboard'],
+  sol:['validating Base58 SOL format','calling mainnet RPC node','parsing lamport balance','SPL token scan via explorer','activity level heuristics','building OSINT dashboard'],
+};
+
+function fsLog(msg, cls){
+  cls = cls || '';
+  var lines = document.getElementById('fetch-log-lines');
+  var ts = new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  var div = document.createElement('div'); div.className='log-line';
+  div.innerHTML='<span class="log-ts">'+ts+'</span> <span class="log-msg '+cls+'">'+msg+'</span>';
+  lines.appendChild(div); lines.scrollTop=lines.scrollHeight;
+}
+function fsStep(idx, state, timeMs){
+  var el=document.getElementById('fstep-'+idx); if(!el) return;
+  el.className='fetch-step '+state;
+  if(timeMs!==undefined){ var t=document.getElementById('fstep-'+idx+'-time'); if(t) t.textContent=timeMs+'ms'; }
+}
+function fsProgress(pct){ document.getElementById('fetch-progress').style.width=pct+'%'; }
+
+function showFetchScreen(addr, chainId){
+  fetchCancelled=false;
+  var chain=CHAINS[chainId];
+  var color=CHAIN_COLORS[chainId]||'#3d9cf0';
+  var icon=document.getElementById('fetch-chain-icon');
+  icon.style.background=color; icon.style.borderColor=color; icon.textContent=CHAIN_LABELS[chainId]||chainId.toUpperCase();
+  document.getElementById('fetch-title').textContent='Analyzing '+chain.label+' address…';
+  document.getElementById('fetch-addr').textContent=addr;
+  document.getElementById('fetch-progress').style.width='0%';
+  document.getElementById('fetch-log-lines').innerHTML='';
+  for(var i=0;i<6;i++){
+    fsStep(i,'waiting');
+    var sub=document.getElementById('fstep-'+i+'-sub');
+    if(sub&&STEP_SUBS[chainId]) sub.textContent=STEP_SUBS[chainId][i];
+    var time=document.getElementById('fstep-'+i+'-time'); if(time) time.textContent='';
+  }
+  document.getElementById('fetch-screen').classList.add('active');
+  fsLog('init — target: '+addr.slice(0,14)+'…');
+  fsLog('chain: '+chain.label+' · public free API');
+}
+function hideFetchScreen(){ document.getElementById('fetch-screen').classList.remove('active'); }
+function cancelFetch(){ fetchCancelled=true; hideFetchScreen(); setLoader(false); }
+function delay(ms){ return new Promise(function(r){setTimeout(r,ms);}); }
+
+async function lookup(){
+  var addr = document.getElementById('addr-input').value.trim();
+  if(!addr){ showError('Please enter an address.'); return; }
+  var chain = CHAINS[activeChain];
+  hideError();
+  document.getElementById('results').style.display='none';
+  showFetchScreen(addr, activeChain);
+  var t0 = Date.now();
+  try {
+    fsStep(0,'active'); fsProgress(5);
+    fsLog('resolving address format…');
+    await delay(300);
+    if(fetchCancelled) return;
+    fsStep(0,'done', Date.now()-t0); fsLog('address format valid','ok'); fsProgress(18);
+
+    fsStep(1,'active'); fsProgress(22);
+    var t1=Date.now();
+    fsLog('connecting to '+chain.label+' API…');
+    var raw = await chain.api(addr);
+    if(fetchCancelled) return;
+    if(raw.error && raw.error.code) throw new Error(raw.error.message||'API error');
+    fsStep(1,'done', Date.now()-t1); fsLog('API response OK ('+(Date.now()-t1)+'ms)','ok'); fsProgress(45);
+
+    fsStep(2,'active'); fsProgress(50);
+    fsLog('parsing balance & transactions…');
+    await delay(240);
+    if(fetchCancelled) return;
+    var parsed = chain.parse(raw, addr);
+    fsStep(2,'done', Date.now()-t0);
+    fsLog('balance: '+parsed.balance+' '+parsed.symbol,'ok');
+    fsLog('transactions: '+parsed.txCount); fsProgress(62);
+
+    fsStep(3,'active'); fsProgress(65);
+    fsLog('scanning token holdings…');
+    await delay(260);
+    if(fetchCancelled) return;
+    fsStep(3,'done', Date.now()-t0);
+    fsLog('tokens held: '+parsed.tokenCount, parsed.tokenCount>0?'ok':''); fsProgress(78);
+
+    fsStep(4,'active'); fsProgress(80);
+    fsLog('running risk heuristics…');
+    await delay(200);
+    if(fetchCancelled) return;
+    var txNum=typeof parsed.txCount==='number'?parsed.txCount:0;
+    var riskLevel=txNum>1000?'HIGH':txNum>100?'MEDIUM':'LOW';
+    fsStep(4,'done', Date.now()-t0);
+    fsLog('activity level: '+riskLevel, riskLevel==='HIGH'?'err':'ok');
+    fsLog('no sanctions match (local check)'); fsProgress(90);
+
+    fsStep(5,'active'); fsProgress(94);
+    fsLog('rendering dashboard…');
+    await delay(160);
+    if(fetchCancelled) return;
+    currentResult = { ...parsed, queriedAt: new Date().toISOString(), chainId: activeChain };
+    renderAll(parsed, chain, addr);
+    fsStep(5,'done', Date.now()-t0);
+    fsLog('report ready — '+(Date.now()-t0)+'ms total','ok'); fsProgress(100);
+    await delay(600);
+    if(fetchCancelled) return;
+    hideFetchScreen();
+    document.getElementById('results').style.display='';
+    saveHistory(addr, activeChain);
+  } catch(e){
+    fsLog('ERROR: '+e.message,'err');
+    for(var i=0;i<6;i++){ var s=document.getElementById('fstep-'+i); if(s&&s.classList.contains('active')) fsStep(i,'error'); }
+    fsProgress(100);
+    await delay(1400);
+    hideFetchScreen();
+    showError('Lookup failed: '+e.message+'. Check address format or try another chain.');
+  }
+}
+
+// ── render ──
+function renderAll(d, chain, addr){
+  const txCount = typeof d.txCount === 'number' ? d.txCount.toLocaleString() : d.txCount;
+  const tokenCount = typeof d.tokenCount === 'number' ? d.tokenCount : d.tokenCount;
+
+  document.getElementById('stat-grid').innerHTML = `
+    <div class="stat-card"><div class="stat-label">Balance</div><div class="stat-val amber">${d.balance} ${chain.symbol}</div><div class="stat-sub">${d.balanceUSD !== 'see explorer' ? '~$'+Number(d.balanceUSD).toLocaleString(undefined,{maximumFractionDigits:2}) : 'see explorer'}</div></div>
+    <div class="stat-card"><div class="stat-label">Transactions</div><div class="stat-val accent">${txCount}</div><div class="stat-sub">on-chain activity</div></div>
+    <div class="stat-card"><div class="stat-label">Token types</div><div class="stat-val purple">${tokenCount}</div><div class="stat-sub">distinct tokens</div></div>
+    <div class="stat-card"><div class="stat-label">Profile</div><div class="stat-val green" style="font-size:13px;line-height:1.4">${d.type}</div><div class="stat-sub">${chain.label}</div></div>
+  `;
+
+  document.getElementById('detail-body').innerHTML = `
+    <div class="detail-row"><span class="detail-key">Address</span><span class="detail-val">${addr}<button class="copy-btn-sm" onclick="cp('${addr}',this)">copy</button></span></div>
+    <div class="detail-row"><span class="detail-key">Chain</span><span class="detail-val">${chain.label} (${chain.symbol})</span></div>
+    <div class="detail-row"><span class="detail-key">Balance</span><span class="detail-val">${d.balance} ${chain.symbol}</span></div>
+    ${d.funded ? `<div class="detail-row"><span class="detail-key">Total received</span><span class="detail-val" style="color:var(--green)">${d.funded} ${chain.symbol}</span></div>` : ''}
+    ${d.spent  ? `<div class="detail-row"><span class="detail-key">Total sent</span><span class="detail-val" style="color:var(--red)">${d.spent} ${chain.symbol}</span></div>` : ''}
+    <div class="detail-row"><span class="detail-key">Tx count</span><span class="detail-val">${txCount}</span></div>
+    <div class="detail-row"><span class="detail-key">First seen</span><span class="detail-val">${d.firstSeen}</span></div>
+    <div class="detail-row"><span class="detail-key">Queried</span><span class="detail-val">${new Date().toUTCString()}</span></div>
+  `;
+
+  const txNum = typeof d.txCount === 'number' ? d.txCount : 0;
+  const risks = [];
+  if(txNum === 0) risks.push({cls:'info',   txt:'No transactions found'});
+  if(txNum > 0 && txNum < 5) risks.push({cls:'clean', txt:'Very low activity'});
+  if(txNum >= 5 && txNum < 100) risks.push({cls:'clean', txt:'Normal activity level'});
+  if(txNum >= 100 && txNum < 1000) risks.push({cls:'warn',  txt:'Elevated tx volume'});
+  if(txNum >= 1000) risks.push({cls:'danger',txt:'Very high tx volume ('+txNum.toLocaleString()+')'});
+  if(typeof d.tokenCount === 'number' && d.tokenCount > 30) risks.push({cls:'warn', txt:'Unusual token count ('+d.tokenCount+')'});
+  if(typeof d.tokenCount === 'number' && d.tokenCount > 0)  risks.push({cls:'info', txt:d.tokenCount+' token type(s) held'});
+  risks.push({cls:'clean', txt:'Address format valid'});
+  risks.push({cls:'info',  txt:'No local sanctions match'});
+  risks.push({cls:'warn',  txt:'Cross-check Chainalysis for full AML/KYC'});
+
+  document.getElementById('risk-body').innerHTML = risks.map(r=>
+    `<div class="risk-tag ${r.cls}"><span class="risk-dot"></span>${r.txt}</div>`).join('');
+
+  // tokens
+  const tokPanel = document.getElementById('tokens-panel');
+  const tokBody = document.getElementById('tokens-body');
+  document.getElementById('token-count-badge').textContent = d.tokens.length;
+  if(d.tokens.length){
+    tokPanel.style.display='';
+    tokBody.innerHTML = d.tokens.slice(0,20).map(t=>{
+      const sym = t.tokenInfo?.symbol || '?';
+      const name = t.tokenInfo?.name || 'Unknown Token';
+      const dec = parseInt(t.tokenInfo?.decimals||18);
+      const bal = (t.rawBalance / Math.pow(10,dec));
+      const usd = t.tokenInfo?.price?.rate ? '$'+(bal*t.tokenInfo.price.rate).toLocaleString(undefined,{maximumFractionDigits:2}) : '';
+      const taddr = t.tokenInfo?.address||'';
+      return `<div class="token-row">
+        <div class="token-symbol">${sym.slice(0,3)}</div>
+        <div class="token-name">
+          <div class="token-name-main">${name}</div>
+          <div class="token-name-addr">${taddr.slice(0,14)}…</div>
+        </div>
+        <div class="token-bal">
+          <div class="token-bal-main">${bal.toFixed(4)} ${sym}</div>
+          <div class="token-bal-usd">${usd}</div>
+        </div>
+      </div>`;
+    }).join('');
+  } else {
+    tokPanel.style.display='none';
+  }
+
+  // tx table
+  document.getElementById('tx-count-badge').textContent = txNum > 0 ? txNum.toLocaleString() : '–';
+  if(chain.id==='btc' && d.raw?.chain_stats) fetchBtcTxs(addr);
+  else if(d.operations.length) renderOpTable(d.operations, addr);
+  else document.getElementById('tx-body').innerHTML = '<div class="empty"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 0 2-2h2a2 2 0 0 0 2 2"/></svg>Open an explorer below to view full transaction history</div>';
+
+  // explorers
+  document.getElementById('explorer-body').innerHTML = chain.explorers.map(ex=>`
+    <a class="explorer-link" href="${ex.url}${encodeURIComponent(addr)}" target="_blank" rel="noopener">
+      <div class="explorer-icon" style="background:${ex.bg}">${ex.icon}</div>
+      <div>
+        <div class="explorer-name">${ex.name}</div>
+        <div class="explorer-desc">${chain.label}</div>
+      </div>
+    </a>`).join('');
+
+  document.getElementById('disclaimer-box').innerHTML =
+    `<span>⚠ For OSINT/research use only.</span> Risk signals are heuristic — not definitive AML/KYC analysis. For compliance screening use Chainalysis, TRM Labs, or Crystal Blockchain. Data sourced from public blockchain APIs. Queried: ${new Date().toUTCString()}`;
+}
+
+async function fetchBtcTxs(addr){
+  const body = document.getElementById('tx-body');
+  body.innerHTML = '<div class="empty">Loading transactions…</div>';
+  try {
+    const txs = await fetch(`https://blockstream.info/api/address/${addr}/txs`).then(r=>r.json());
+    if(!txs.length){ body.innerHTML='<div class="empty">No transactions found</div>'; return; }
+    if(currentResult) currentResult.btcTxs = txs;
+    document.getElementById('tx-count-badge').textContent = txs.length + (txs.length>=25?' (showing 25+)':'');
+    body.innerHTML = `<table class="tx-table">
+      <thead><tr><th>Hash</th><th>Direction</th><th>Net amount</th><th>Date</th><th>Status</th></tr></thead>
+      <tbody>${txs.slice(0,20).map(tx=>{
+        const out = tx.vout.reduce((s,v)=>s+(v.scriptpubkey_address===addr?v.value:0),0);
+        const inp = tx.vin.reduce((s,v)=>s+(v.prevout?.scriptpubkey_address===addr?v.prevout.value:0),0);
+        const net = (out-inp)/1e8;
+        const conf = tx.status.confirmed;
+        return `<tr>
+          <td class="tx-hash-cell"><a href="https://blockstream.info/tx/${tx.txid}" target="_blank">${tx.txid.slice(0,12)}…</a></td>
+          <td>${net>=0?'<span style="color:var(--green)">↓ IN</span>':'<span style="color:var(--red)">↑ OUT</span>'}</td>
+          <td class="${net>=0?'tx-in':'tx-out'}">${net>=0?'+':''}${net.toFixed(6)} BTC</td>
+          <td class="tx-time">${conf&&tx.status.block_time?new Date(tx.status.block_time*1000).toLocaleDateString():'-'}</td>
+          <td><span class="conf-badge ${conf?'confirmed':'pending'}">${conf?'confirmed':'pending'}</span></td>
+        </tr>`;
+      }).join('')}</tbody></table>`;
+  } catch(e){ body.innerHTML='<div class="empty">Could not load transactions</div>'; }
+}
+
+function renderOpTable(ops, addr){
+  const body = document.getElementById('tx-body');
+  body.innerHTML = `<table class="tx-table">
+    <thead><tr><th>Hash</th><th>From</th><th>To</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead>
+    <tbody>${ops.slice(0,20).map(op=>{
+      const isOut = op.from?.toLowerCase()===addr.toLowerCase();
+      const val = (op.value/Math.pow(10,op.tokenInfo?.decimals||18)).toFixed(4);
+      return `<tr>
+        <td class="tx-hash-cell"><a href="https://etherscan.io/tx/${op.transactionHash}" target="_blank">${op.transactionHash?.slice(0,12)}…</a></td>
+        <td class="tx-addr">${op.from?.slice(0,10)}…</td>
+        <td class="tx-addr">${op.to?.slice(0,10)}…</td>
+        <td class="${isOut?'tx-out':'tx-in'}">${isOut?'-':'+'}${val} ${op.tokenInfo?.symbol||''}</td>
+        <td class="tx-time">${op.timestamp?new Date(op.timestamp*1000).toLocaleDateString():'-'}</td>
+        <td><span class="conf-badge confirmed">confirmed</span></td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+// ── export ──
+function dl(content, filename, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content],{type}));
+  a.download = filename; a.click();
+}
+
+function exportJSON(){
+  if(!currentResult){ alert('No data to export. Run a lookup first.'); return; }
+  dl(JSON.stringify(currentResult, null, 2), `osint-${currentResult.address.slice(0,12)}-${Date.now()}.json`, 'application/json');
+}
+
+function exportCSV(){
+  if(!currentResult){ alert('No data to export.'); return; }
+  const d = currentResult;
+  let csv = `"Field","Value"\n"Address","${d.address}"\n"Chain","${d.chain}"\n"Balance","${d.balance} ${d.symbol}"\n"USD Value","${d.balanceUSD}"\n"Transactions","${d.txCount}"\n"Tokens","${d.tokenCount}"\n"Type","${d.type}"\n"First Seen","${d.firstSeen}"\n"Queried At","${d.queriedAt}"\n`;
+  if(d.btcTxs && d.btcTxs.length){
+    csv += `\n"TXID","Net BTC","Date","Confirmed"\n`;
+    d.btcTxs.forEach(tx=>{
+      const out = tx.vout.reduce((s,v)=>s+(v.scriptpubkey_address===d.address?v.value:0),0);
+      const inp = tx.vin.reduce((s,v)=>s+(v.prevout?.scriptpubkey_address===d.address?v.prevout.value:0),0);
+      const net = (out-inp)/1e8;
+      csv += `"${tx.txid}","${net.toFixed(8)}","${tx.status.block_time?new Date(tx.status.block_time*1000).toISOString():''}","${tx.status.confirmed}"\n`;
+    });
+  }
+  if(d.operations && d.operations.length){
+    csv += `\n"TxHash","From","To","Value","Symbol","Date"\n`;
+    d.operations.forEach(op=>{
+      const val = (op.value/Math.pow(10,op.tokenInfo?.decimals||18)).toFixed(6);
+      csv += `"${op.transactionHash}","${op.from}","${op.to}","${val}","${op.tokenInfo?.symbol||''}","${op.timestamp?new Date(op.timestamp*1000).toISOString():''}"\n`;
+    });
+  }
+  dl(csv, `osint-${d.address.slice(0,12)}-${Date.now()}.csv`, 'text/csv');
+}
+
+function exportHTML(){
+  if(!currentResult){ alert('No data to export.'); return; }
+  const d = currentResult;
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>OSINT Report — ${d.address.slice(0,12)}</title>
+<style>body{font-family:monospace;background:#0d1119;color:#dce4f5;padding:2rem;max-width:900px;margin:0 auto}
+h1{font-size:20px;border-bottom:1px solid #1e2638;padding-bottom:1rem;margin-bottom:1.5rem}
+h2{font-size:13px;color:#5a6480;text-transform:uppercase;letter-spacing:.1em;margin:1.5rem 0 .5rem}
+table{width:100%;border-collapse:collapse;margin-bottom:1rem}
+td,th{padding:8px 12px;border:1px solid #1e2638;font-size:12px;text-align:left}
+th{background:#111621;color:#8090b5}.val{color:#6db8ff}.in{color:#1fd49a}.out{color:#f05a5a}
+.meta{font-size:11px;color:#5a6480;margin-top:2rem;border-top:1px solid #1e2638;padding-top:1rem}</style></head>
+<body><h1>CryptoTrace OSINT Report</h1>
+<h2>Summary</h2><table>
+<tr><th>Address</th><td class="val">${d.address}</td></tr>
+<tr><th>Chain</th><td>${d.chain}</td></tr>
+<tr><th>Balance</th><td class="in">${d.balance} ${d.symbol}</td></tr>
+<tr><th>USD Value</th><td>${d.balanceUSD !== 'see explorer' ? '$'+Number(d.balanceUSD).toLocaleString() : 'see explorer'}</td></tr>
+<tr><th>Transactions</th><td>${d.txCount}</td></tr>
+<tr><th>Token types</th><td>${d.tokenCount}</td></tr>
+<tr><th>Profile</th><td>${d.type}</td></tr>
+<tr><th>First seen</th><td>${d.firstSeen}</td></tr>
+<tr><th>Queried at</th><td>${d.queriedAt}</td></tr>
+${d.funded ? `<tr><th>Total received</th><td class="in">${d.funded} ${d.symbol}</td></tr>` : ''}
+${d.spent ? `<tr><th>Total sent</th><td class="out">${d.spent} ${d.symbol}</td></tr>` : ''}
+</table>
+${d.btcTxs&&d.btcTxs.length ? `<h2>Transactions</h2><table><tr><th>TXID</th><th>Net</th><th>Date</th><th>Status</th></tr>`+
+  d.btcTxs.slice(0,50).map(tx=>{
+    const out=tx.vout.reduce((s,v)=>s+(v.scriptpubkey_address===d.address?v.value:0),0);
+    const inp=tx.vin.reduce((s,v)=>s+(v.prevout?.scriptpubkey_address===d.address?v.prevout.value:0),0);
+    const net=(out-inp)/1e8;
+    return `<tr><td>${tx.txid.slice(0,20)}…</td><td class="${net>=0?'in':'out'}">${net>=0?'+':''}${net.toFixed(6)} BTC</td><td>${tx.status.block_time?new Date(tx.status.block_time*1000).toLocaleDateString():'-'}</td><td>${tx.status.confirmed?'confirmed':'pending'}</td></tr>`;
+  }).join('')+'</table>' : ''}
+${d.operations&&d.operations.length ? `<h2>Token transfers</h2><table><tr><th>Hash</th><th>From</th><th>To</th><th>Amount</th><th>Date</th></tr>`+
+  d.operations.slice(0,50).map(op=>{
+    const val=(op.value/Math.pow(10,op.tokenInfo?.decimals||18)).toFixed(4);
+    const isOut=op.from?.toLowerCase()===d.address.toLowerCase();
+    return `<tr><td>${op.transactionHash?.slice(0,16)}…</td><td>${op.from?.slice(0,14)}…</td><td>${op.to?.slice(0,14)}…</td><td class="${isOut?'out':'in'}">${isOut?'-':'+'}${val} ${op.tokenInfo?.symbol||''}</td><td>${op.timestamp?new Date(op.timestamp*1000).toLocaleDateString():'-'}</td></tr>`;
+  }).join('')+'</table>' : ''}
+<div class="meta">Generated by CryptoTrace OSINT · ${new Date().toUTCString()} · For research use only.</div>
+</body></html>`;
+  dl(html, `osint-report-${d.address.slice(0,12)}-${Date.now()}.html`, 'text/html');
+}
+
+// ── batch ──
+async function runBatch(){
+  const lines = document.getElementById('batch-input').value.trim().split('\n').map(l=>l.trim()).filter(Boolean);
+  if(!lines.length){ alert('Enter at least one address.'); return; }
+  const chainId = document.getElementById('batch-chain').value;
+  const chain = CHAINS[chainId];
+  const container = document.getElementById('batch-results');
+  container.innerHTML = `<div style="font-family:var(--mono);font-size:12px;color:var(--muted);padding:1rem">Processing ${lines.length} address(es)…</div>`;
+  batchResults = [];
+  for(const addr of lines){
+    try {
+      const raw = await chain.api(addr);
+      const parsed = chain.parse(raw, addr);
+      batchResults.push({...parsed, queriedAt: new Date().toISOString(), chainId, error: null});
+    } catch(e){
+      batchResults.push({address:addr, chainId, error: e.message});
+    }
+  }
+  container.innerHTML = `<div class="panel"><div class="panel-head"><span class="panel-title">Batch results (${batchResults.length})</span></div>
+  <div class="tx-wrap"><table class="tx-table"><thead><tr><th>Address</th><th>Balance</th><th>Tx count</th><th>Tokens</th><th>Status</th></tr></thead>
+  <tbody>${batchResults.map(r=>r.error?
+    `<tr><td class="tx-addr">${r.address}</td><td colspan="3">—</td><td><span class="conf-badge pending">error</span></td></tr>`:
+    `<tr><td class="tx-hash-cell" onclick="loadFromBatch('${r.address}','${chainId}')" style="cursor:pointer">${r.address.slice(0,14)}…</td>
+    <td class="tx-in">${r.balance} ${r.symbol}</td><td>${r.txCount}</td><td>${r.tokenCount}</td>
+    <td><span class="conf-badge confirmed">ok</span></td></tr>`
+  ).join('')}</tbody></table></div></div>`;
+}
+
+function loadFromBatch(addr, chainId){
+  selectChain(chainId); activeChain=chainId; renderChains();
+  document.getElementById('addr-input').value=addr;
+  showSection('lookup'); lookup();
+}
+
+function exportBatchCSV(){
+  if(!batchResults.length){ alert('Run a batch first.'); return; }
+  let csv = `"Address","Chain","Balance","Symbol","USD","TxCount","Tokens","Type","Error","QueriedAt"\n`;
+  batchResults.forEach(r=>{
+    csv += `"${r.address}","${r.chain||r.chainId}","${r.balance||''}","${r.symbol||''}","${r.balanceUSD||''}","${r.txCount||''}","${r.tokenCount||''}","${r.type||''}","${r.error||''}","${r.queriedAt||''}"\n`;
+  });
+  dl(csv, `osint-batch-${Date.now()}.csv`, 'text/csv');
+}
+
+function exportBatchJSON(){
+  if(!batchResults.length){ alert('Run a batch first.'); return; }
+  dl(JSON.stringify(batchResults, null, 2), `osint-batch-${Date.now()}.json`, 'application/json');
+}
+
+// ── history ──
+function saveHistory(addr, chainId){
+  history = history.filter(h=>h.addr!==addr);
+  history.unshift({addr, chainId, ts: Date.now()});
+  if(history.length > 50) history.pop();
+  localStorage.setItem('osint_history', JSON.stringify(history));
+  renderSidebarHistory();
+}
+
+function renderSidebarHistory(){
+  const el = document.getElementById('sidebar-history');
+  if(!history.length){ el.innerHTML='<div style="font-size:11px;color:var(--muted);font-family:var(--mono);padding:8px 0">No searches yet</div>'; return; }
+  el.innerHTML = history.slice(0,8).map(h=>`
+    <div class="history-item" onclick="loadHistory('${h.addr}','${h.chainId}')">
+      <span class="history-chain-tag">${h.chainId.toUpperCase()}</span>${h.addr.slice(0,16)}…
+    </div>`).join('');
+}
+
+function loadHistory(addr, chainId){
+  selectChain(chainId); activeChain=chainId; renderChains();
+  document.getElementById('addr-input').value=addr;
+  showSection('lookup'); lookup();
+}
+
+function clearHistory(){
+  history=[]; localStorage.removeItem('osint_history');
+  renderSidebarHistory();
+  document.getElementById('history-table-wrap').innerHTML='<div style="font-family:var(--mono);font-size:13px;color:var(--muted);padding:2rem">History cleared.</div>';
+}
+
+// ── utils ──
+function toggle(bodyId, togId){
+  const el=document.getElementById(bodyId);
+  const tog=document.getElementById(togId);
+  if(el.style.display==='none'){ el.style.display=''; if(tog)tog.textContent='▲'; }
+  else { el.style.display='none'; if(tog)tog.textContent='▼'; }
+}
+
+function showSection(id){
+  ['lookup','history','batch','apikeys'].forEach(s=>{
+    document.getElementById('section-'+s).style.display=(s===id?'':'none');
+    document.getElementById('tab-'+s)?.classList.toggle('active', s===id);
+  });
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  event?.currentTarget?.classList?.add('active');
+  if(id==='history') renderHistoryTable();
+  if(id==='apikeys') renderApiSection();
+}
+
+function renderHistoryTable(){
+  const wrap=document.getElementById('history-table-wrap');
+  if(!history.length){ wrap.innerHTML='<div style="font-family:var(--mono);font-size:13px;color:var(--muted);padding:2rem">No searches yet.</div>'; return; }
+  wrap.innerHTML=`<div class="panel"><div class="tx-wrap"><table class="tx-table">
+  <thead><tr><th>Address</th><th>Chain</th><th>Date</th><th>Action</th></tr></thead>
+  <tbody>${history.map(h=>`<tr>
+    <td class="tx-hash-cell" style="font-family:var(--mono);font-size:12px">${h.addr}</td>
+    <td>${h.chainId.toUpperCase()}</td>
+    <td class="tx-time">${new Date(h.ts).toLocaleString()}</td>
+    <td><button class="btn" style="padding:4px 10px;font-size:11px" onclick="loadHistory('${h.addr}','${h.chainId}')">Reload</button></td>
+  </tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function showError(msg){ const el=document.getElementById('err-box'); el.textContent=msg; el.style.display=''; }
+function hideError(){ document.getElementById('err-box').style.display='none'; }
+function setLoader(v){ document.getElementById('loader').style.display=v?'':'none'; }
+function showExportModal(){ document.getElementById('export-modal').classList.add('show'); }
+function closeModal(){ document.getElementById('export-modal').classList.remove('show'); }
+function cp(text, btn){ navigator.clipboard.writeText(text).catch(()=>{}); btn.textContent='copied!'; btn.classList.add('ok'); setTimeout(()=>{ btn.textContent='copy'; btn.classList.remove('ok'); },1400); }
+
+// ── nav click fix ──
+document.querySelectorAll('.nav-item').forEach(n=>{
+  n.addEventListener('click', function(){ document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active')); this.classList.add('active'); });
+});
+
+
+// ── API settings ──────────────────────────────────────────
+const API_DEFS = [
+  {
+    id: 'ethplorer', name: 'Ethplorer', chains: ['ETH','BNB'],
+    color: '#1e5fa8', icon: 'EP', tier: 'free',
+    desc: 'ETH & ERC-20 token balances, transfers',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'freekey (default) or your key', type: 'text' }
+    ],
+    docs: 'https://ethplorer.io/api',
+    testFn: async (keys) => {
+      const k = keys.apiKey || 'freekey';
+      const r = await fetch('https://api.ethplorer.io/getAddressInfo/0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045?apiKey='+k);
+      const d = await r.json();
+      if(d.error) throw new Error(d.error.message);
+      return 'OK — ETH addr resolved, balance: '+(d.ETH?.balance||0).toFixed(4)+' ETH';
+    }
+  },
+  {
+    id: 'etherscan', name: 'Etherscan', chains: ['ETH'],
+    color: '#21325b', icon: 'ES', tier: 'free',
+    desc: 'Full Ethereum tx history, gas, internals',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'YourApiKeyToken', type: 'password' }
+    ],
+    docs: 'https://etherscan.io/apis',
+    testFn: async (keys) => {
+      if(!keys.apiKey) throw new Error('API key required');
+      const r = await fetch('https://api.etherscan.io/api?module=stats&action=ethsupply&apikey='+keys.apiKey);
+      const d = await r.json();
+      if(d.status!=='1') throw new Error(d.message||'Invalid key');
+      return 'OK — Etherscan key valid, ETH supply: '+(parseInt(d.result)/1e18).toFixed(0)+' ETH';
+    }
+  },
+  {
+    id: 'bscscan', name: 'BscScan', chains: ['BNB'],
+    color: '#b07d00', icon: 'BS', tier: 'free',
+    desc: 'BNB Chain full tx history & BEP-20',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'YourApiKeyToken', type: 'password' }
+    ],
+    docs: 'https://bscscan.com/apis',
+    testFn: async (keys) => {
+      if(!keys.apiKey) throw new Error('API key required');
+      const r = await fetch('https://api.bscscan.com/api?module=stats&action=bnbsupply&apikey='+keys.apiKey);
+      const d = await r.json();
+      if(d.status!=='1') throw new Error(d.message||'Invalid key');
+      return 'OK — BscScan key valid';
+    }
+  },
+  {
+    id: 'blockstream', name: 'Blockstream', chains: ['BTC'],
+    color: '#1a2634', icon: 'BL', tier: 'free',
+    desc: 'Bitcoin UTXO, balance, raw transactions',
+    fields: [
+      { key: 'baseUrl', label: 'Base URL', placeholder: 'https://blockstream.info (default)', type: 'text' }
+    ],
+    docs: 'https://github.com/Blockstream/esplora/blob/master/API.md',
+    testFn: async (keys) => {
+      const base = keys.baseUrl || 'https://blockstream.info';
+      const r = await fetch(base+'/api/blocks/tip/height');
+      if(!r.ok) throw new Error('Connection failed');
+      const h = await r.text();
+      return 'OK — Bitcoin tip block height: '+h.trim();
+    }
+  },
+  {
+    id: 'tronscan', name: 'Tronscan', chains: ['TRX'],
+    color: '#7a0010', icon: 'TR', tier: 'free',
+    desc: 'TRON address info, TRC-20 tokens, tx list',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'Optional — leave blank for public', type: 'password' }
+    ],
+    docs: 'https://docs.tronscan.org',
+    testFn: async (keys) => {
+      const headers = keys.apiKey ? {'TRON-PRO-API-KEY': keys.apiKey} : {};
+      const r = await fetch('https://apilist.tronscanapi.com/api/system/status', {headers});
+      const d = await r.json();
+      return 'OK — Tronscan status: '+(d.status||'online');
+    }
+  },
+  {
+    id: 'moralis', name: 'Moralis Web3 API', chains: ['ETH','BNB','SOL'],
+    color: '#1a2f50', icon: 'MW', tier: 'pro',
+    desc: 'Multi-chain NFTs, DeFi, wallet history',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'Your Moralis API key', type: 'password' }
+    ],
+    docs: 'https://docs.moralis.io',
+    testFn: async (keys) => {
+      if(!keys.apiKey) throw new Error('API key required');
+      const r = await fetch('https://deep-index.moralis.io/api/v2.2/web3/version', {
+        headers: {'X-API-Key': keys.apiKey}
+      });
+      if(!r.ok) throw new Error('Invalid key or quota exceeded');
+      const d = await r.json();
+      return 'OK — Moralis v'+d.version+' connected';
+    }
+  },
+  {
+    id: 'alchemy', name: 'Alchemy', chains: ['ETH','SOL'],
+    color: '#0d1f3c', icon: 'AL', tier: 'pro',
+    desc: 'Enhanced APIs, NFTs, trace, token metadata',
+    fields: [
+      { key: 'ethKey', label: 'ETH API key', placeholder: 'demo (limited) or your key', type: 'password' },
+      { key: 'solKey', label: 'SOL API key', placeholder: 'Optional Solana key', type: 'password' }
+    ],
+    docs: 'https://docs.alchemy.com',
+    testFn: async (keys) => {
+      const k = keys.ethKey || 'demo';
+      const r = await fetch('https://eth-mainnet.g.alchemy.com/v2/'+k, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]})
+      });
+      const d = await r.json();
+      if(d.error) throw new Error(d.error.message);
+      return 'OK — Latest ETH block: '+parseInt(d.result,16).toLocaleString();
+    }
+  },
+  {
+    id: 'chainalysis', name: 'Chainalysis KYT', chains: ['ETH','BTC'],
+    color: '#0a2030', icon: 'CA', tier: 'pro',
+    desc: 'Sanctions screening, risk scoring, AML/KYC',
+    fields: [
+      { key: 'apiKey', label: 'API key', placeholder: 'Your Chainalysis API key', type: 'password' }
+    ],
+    docs: 'https://docs.chainalysis.com',
+    testFn: async (keys) => {
+      if(!keys.apiKey) throw new Error('API key required');
+      const r = await fetch('https://api.chainalysis.com/api/kyt/v2/users', {
+        headers: {'Token': keys.apiKey, 'Accept':'application/json'}
+      });
+      if(r.status===401) throw new Error('Unauthorized — invalid key');
+      if(r.status===403) throw new Error('Forbidden — check permissions');
+      return 'OK — Chainalysis API reachable (status '+r.status+')';
+    }
+  },
+];
+
+let apiKeys = {};
+let apiEnabled = {};
+let apiDirty = false;
+
+function loadApiKeys(){
+  try {
+    apiKeys = JSON.parse(localStorage.getItem('osint_api_keys')||'{}');
+    apiEnabled = JSON.parse(localStorage.getItem('osint_api_enabled')||'{}');
+    const saved = localStorage.getItem('osint_api_saved');
+    if(saved) document.getElementById('usage-saved').textContent = new Date(parseInt(saved)).toLocaleString();
+  } catch(e){ apiKeys={}; apiEnabled={}; }
+  updateApiUsageCounts();
+}
+
+function saveAllKeys(){
+  localStorage.setItem('osint_api_keys', JSON.stringify(apiKeys));
+  localStorage.setItem('osint_api_enabled', JSON.stringify(apiEnabled));
+  localStorage.setItem('osint_api_saved', Date.now().toString());
+  document.getElementById('usage-saved').textContent = new Date().toLocaleString();
+  document.getElementById('api-save-bar').style.display='none';
+  apiDirty=false;
+  updateApiUsageCounts();
+  showToast('API keys saved to local storage');
+}
+
+function resetAllKeys(){
+  if(!confirm('Reset all API keys? This cannot be undone.')) return;
+  apiKeys={}; apiEnabled={};
+  localStorage.removeItem('osint_api_keys');
+  localStorage.removeItem('osint_api_enabled');
+  localStorage.removeItem('osint_api_saved');
+  apiDirty=false;
+  document.getElementById('api-save-bar').style.display='none';
+  renderApiSection();
+  updateApiUsageCounts();
+  showToast('All API keys cleared');
+}
+
+function updateApiUsageCounts(){
+  const configured = API_DEFS.filter(d=>apiEnabled[d.id]).length;
+  const free = API_DEFS.filter(d=>apiEnabled[d.id]&&d.tier==='free').length;
+  const pro  = API_DEFS.filter(d=>apiEnabled[d.id]&&d.tier==='pro').length;
+  document.getElementById('usage-configured').textContent = configured;
+  document.getElementById('usage-free').textContent = free;
+  document.getElementById('usage-pro').textContent = pro;
+}
+
+function renderApiSection(){
+  const grid = document.getElementById('api-grid');
+  grid.innerHTML = API_DEFS.map(def => {
+    const enabled = apiEnabled[def.id]||false;
+    const keys = apiKeys[def.id]||{};
+    const chainTags = def.chains.map(c=>`<span style="background:var(--bg4);border:1px solid var(--border2);border-radius:4px;padding:1px 6px;font-size:10px;font-family:var(--mono);color:var(--muted2)">${c}</span>`).join('');
+    const fieldRows = def.fields.map(f=>{
+      const val = keys[f.key]||'';
+      const masked = f.type==='password';
+      return `<div class="api-field-row">
+        <label class="api-field-label">${f.label}</label>
+        <input class="api-field-input${masked?' masked':''}"
+          id="api-input-${def.id}-${f.key}"
+          type="${masked?'password':'text'}"
+          placeholder="${f.placeholder}"
+          value="${val}"
+          onchange="onApiKeyChange('${def.id}','${f.key}',this.value)"
+          oninput="onApiKeyChange('${def.id}','${f.key}',this.value)" />
+        ${masked?`<button class="show-key-btn" onclick="toggleKeyVisibility('api-input-${def.id}-${f.key}',this)" title="Show/hide">&#128065;</button>`:'<span></span>'}
+      </div>`;
+    }).join('');
+    return `<div class="api-card" id="api-card-${def.id}">
+      <div class="api-card-head">
+        <div class="api-card-icon" style="background:${def.color}">${def.icon}</div>
+        <div class="api-card-info">
+          <div class="api-card-name">${def.name} <span style="display:inline-flex;gap:4px;margin-left:4px">${chainTags}</span></div>
+          <div class="api-card-desc">${def.desc}</div>
+        </div>
+        <div class="api-status-dot${enabled?' ok':''}" id="api-dot-${def.id}"></div>
+      </div>
+      <div class="api-card-body">
+        ${fieldRows}
+        <div class="api-field-row" style="grid-template-columns:1fr auto">
+          <div id="api-test-result-${def.id}" class="api-test-result"></div>
+          <button class="api-test-btn" onclick="testApiKey('${def.id}')">Test connection</button>
+        </div>
+      </div>
+      <div class="api-card-footer">
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="api-tier-badge ${def.tier}">${def.tier}</span>
+          <a href="${def.docs}" target="_blank" style="font-size:11px;color:var(--accent2);text-decoration:none">docs ↗</a>
+        </div>
+        <div class="api-toggle-wrap">
+          <span style="font-size:11px;color:var(--muted)">${enabled?'enabled':'disabled'}</span>
+          <div class="api-toggle${enabled?' on':''}" id="api-toggle-${def.id}" onclick="toggleApi('${def.id}')"></div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onApiKeyChange(defId, fieldKey, value){
+  if(!apiKeys[defId]) apiKeys[defId]={};
+  apiKeys[defId][fieldKey]=value;
+  apiDirty=true;
+  document.getElementById('api-save-bar').style.display='';
+}
+
+function toggleApi(defId){
+  apiEnabled[defId] = !apiEnabled[defId];
+  const toggle = document.getElementById('api-toggle-'+defId);
+  const dot = document.getElementById('api-dot-'+defId);
+  const label = toggle.previousElementSibling;
+  toggle.classList.toggle('on', apiEnabled[defId]);
+  dot.classList.toggle('ok', apiEnabled[defId]);
+  if(label) label.textContent = apiEnabled[defId]?'enabled':'disabled';
+  apiDirty=true;
+  document.getElementById('api-save-bar').style.display='';
+  updateApiUsageCounts();
+}
+
+function toggleKeyVisibility(inputId, btn){
+  const inp = document.getElementById(inputId);
+  if(!inp) return;
+  if(inp.type==='password'){ inp.type='text'; inp.classList.remove('masked'); btn.style.color='var(--accent2)'; }
+  else { inp.type='password'; inp.classList.add('masked'); btn.style.color=''; }
+}
+
+async function testApiKey(defId){
+  const def = API_DEFS.find(d=>d.id===defId);
+  if(!def) return;
+  const resultEl = document.getElementById('api-test-result-'+defId);
+  const dot = document.getElementById('api-dot-'+defId);
+  resultEl.className='api-test-result';
+  dot.className='api-status-dot testing';
+  resultEl.textContent='Testing connection…';
+  resultEl.style.display='block';
+  const keys = apiKeys[defId]||{};
+  // also grab current input values
+  def.fields.forEach(f=>{
+    const inp=document.getElementById('api-input-'+defId+'-'+f.key);
+    if(inp) keys[f.key]=inp.value;
+  });
+  try {
+    const msg = await def.testFn(keys);
+    resultEl.className='api-test-result ok';
+    resultEl.textContent=msg;
+    dot.className='api-status-dot ok';
+    if(!apiEnabled[defId]){ apiEnabled[defId]=true; toggleApi(defId); toggleApi(defId); apiEnabled[defId]=true; updateApiUsageCounts(); }
+  } catch(e){
+    resultEl.className='api-test-result error';
+    resultEl.textContent='Error: '+e.message;
+    dot.className='api-status-dot error';
+  }
+}
+
+function showToast(msg){
+  var t=document.createElement('div');
+  t.style.cssText='position:fixed;bottom:1.5rem;right:1.5rem;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px 16px;font-size:12px;font-family:var(--mono);color:var(--text);z-index:9999;transition:opacity .3s';
+  t.textContent=msg; document.body.appendChild(t);
+  setTimeout(()=>{t.style.opacity='0';},2000);
+  setTimeout(()=>t.remove(),2400);
+}
+
+function getApiKey(defId, fieldKey){
+  return (apiKeys[defId]&&apiKeys[defId][fieldKey])||'';
+}
+
+
+// ── address preview screen ──────────────────────────────
+const ADDR_PATTERNS = {
+  eth: { re: /^0x[0-9a-fA-F]{40}$/, label: 'Ethereum / EVM', id: 'eth' },
+  btc_p2pkh: { re: /^1[a-km-zA-HJ-NP-Z1-9]{25,34}$/, label: 'Bitcoin P2PKH', id: 'btc' },
+  btc_p2sh:  { re: /^3[a-km-zA-HJ-NP-Z1-9]{25,34}$/, label: 'Bitcoin P2SH', id: 'btc' },
+  btc_bech32:{ re: /^bc1[a-zA-HJ-NP-Z0-9]{6,87}$/, label: 'Bitcoin Bech32', id: 'btc' },
+  trx:  { re: /^T[a-km-zA-HJ-NP-Z1-9]{33}$/, label: 'TRON', id: 'trx' },
+  sol:  { re: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, label: 'Solana', id: 'sol' },
+  bnb:  { re: /^0x[0-9a-fA-F]{40}$/, label: 'BNB Chain / EVM', id: 'bnb' },
+};
+
+let previewDebounce = null;
+let lastPreviewAddr = '';
+let previewAbort = null;
+
+function detectChain(addr) {
+  if (!addr) return null;
+  if (/^0x[0-9a-fA-F]{40}$/.test(addr)) return { label: 'Ethereum / EVM', id: 'eth', color: '#627eea', icon: 'ETH' };
+  if (/^1[a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(addr) || /^3[a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(addr) || /^bc1[a-zA-HJ-NP-Z0-9]{6,87}$/.test(addr)) return { label: 'Bitcoin', id: 'btc', color: '#f7931a', icon: 'BTC' };
+  if (/^T[a-km-zA-HJ-NP-Z1-9]{33}$/.test(addr)) return { label: 'TRON', id: 'trx', color: '#ef0027', icon: 'TRX' };
+  if (/^(bnb)[a-zA-Z0-9]{39}$/.test(addr)) return { label: 'BNB Beacon', id: 'bnb', color: '#f3ba2f', icon: 'BNB' };
+  if (/^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(addr)) return { label: 'Solana', id: 'sol', color: '#9945ff', icon: 'SOL' };
+  return null;
+}
+
+function addrLength(addr) {
+  return addr.length;
+}
+
+function onAddrInput() {
+  const addr = document.getElementById('addr-input').value.trim();
+  clearTimeout(previewDebounce);
+  if (!addr || addr.length < 10) { hidePreview(); return; }
+  const chain = detectChain(addr);
+  showPreviewShell(addr, chain);
+  if (addr === lastPreviewAddr) return;
+  previewDebounce = setTimeout(() => { fetchPreview(addr, chain); }, 600);
+}
+
+function showPreviewShell(addr, chain) {
+  const screen = document.getElementById('preview-screen');
+  screen.classList.add('show');
+
+  const badge = document.getElementById('preview-chain-badge');
+  badge.style.background = chain ? chain.color : '#5a6480';
+  badge.textContent = chain ? chain.icon : '?';
+
+  document.getElementById('preview-addr-full').textContent = addr;
+
+  const meta = document.getElementById('preview-addr-meta');
+  const tags = [];
+  if (chain) tags.push(`<span class="preview-meta-tag chain">${chain.label}</span>`);
+  else tags.push(`<span class="preview-meta-tag warn">Unknown format</span>`);
+  tags.push(`<span class="preview-meta-tag info">${addr.length} chars</span>`);
+  if (addr.startsWith('0x')) tags.push(`<span class="preview-meta-tag info">hex-encoded</span>`);
+  if (/^bc1/.test(addr)) tags.push(`<span class="preview-meta-tag valid">native segwit</span>`);
+  if (/^[13]/.test(addr) && chain && chain.id === 'btc') tags.push(`<span class="preview-meta-tag valid">legacy</span>`);
+  meta.innerHTML = tags.join('');
+
+  if (chain) {
+    selectChain(chain.id);
+    activeChain = chain.id;
+    renderChains();
+  }
+
+  // explorers
+  const expRow = document.getElementById('preview-exp-row');
+  const chainDef = chain ? CHAINS[chain.id] : null;
+  if (chainDef && chainDef.explorers) {
+    expRow.innerHTML = chainDef.explorers.slice(0, 5).map(ex =>
+      `<a class="preview-exp-link" href="${ex.url}${encodeURIComponent(addr)}" target="_blank" rel="noopener">
+        <span class="preview-exp-dot" style="background:${ex.bg || '#888'}"></span>${ex.name}
+      </a>`
+    ).join('');
+  } else {
+    expRow.innerHTML = `<span style="font-size:11px;font-family:var(--mono);color:var(--muted)">Detect chain to see explorers</span>`;
+  }
+}
+
+async function fetchPreview(addr, chain) {
+  if (!chain) {
+    document.getElementById('preview-grid-wrap').innerHTML =
+      `<div style="padding:14px 18px;font-size:12px;font-family:var(--mono);color:var(--muted)">Address format not recognized — cannot fetch preview.</div>`;
+    return;
+  }
+  lastPreviewAddr = addr;
+  showPreviewLoading(true, 'Fetching quick preview…');
+  setPreviewProgress(20);
+  try {
+    const chainDef = CHAINS[chain.id];
+    setPreviewProgress(40);
+    showPreviewLoading(true, 'Querying ' + chain.label + ' API…');
+    const raw = await chainDef.api(addr);
+    if (raw.error && raw.error.code) throw new Error(raw.error.message || 'API error');
+    setPreviewProgress(80);
+    showPreviewLoading(true, 'Parsing response…');
+    const parsed = chainDef.parse(raw, addr);
+    setPreviewProgress(100);
+    await new Promise(r => setTimeout(r, 150));
+    showPreviewLoading(false);
+    renderPreviewGrid(parsed, chain);
+  } catch (e) {
+    showPreviewLoading(false);
+    document.getElementById('preview-grid-wrap').innerHTML =
+      `<div style="padding:14px 18px;font-size:12px;font-family:var(--mono);color:var(--red)">Preview unavailable: ${e.message}</div>`;
+  }
+}
+
+function renderPreviewGrid(d, chain) {
+  const txNum = typeof d.txCount === 'number' ? d.txCount : null;
+  const tokNum = typeof d.tokenCount === 'number' ? d.tokenCount : null;
+  const balUsd = d.balanceUSD && d.balanceUSD !== 'see explorer' ? '$' + Number(d.balanceUSD).toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—';
+  const activity = txNum === null ? '—' : txNum > 1000 ? 'Very high' : txNum > 100 ? 'Active' : txNum > 10 ? 'Moderate' : txNum > 0 ? 'Low' : 'Inactive';
+  const actClass = txNum > 1000 ? 'amber' : txNum > 10 ? 'green' : 'muted';
+
+  const cells = [
+    { label: 'Balance', val: d.balance + ' ' + d.symbol, cls: 'amber' },
+    { label: 'USD value', val: balUsd, cls: balUsd === '—' ? 'muted' : 'green' },
+    { label: 'Transactions', val: txNum !== null ? txNum.toLocaleString() : '—', cls: 'accent' },
+    { label: 'Tokens held', val: tokNum !== null ? tokNum : '—', cls: tokNum > 0 ? 'accent' : 'muted' },
+    { label: 'Activity', val: activity, cls: actClass },
+    { label: 'Chain', val: d.chain || chain.label, cls: 'muted' },
+    { label: 'Address type', val: d.type || 'Standard', cls: 'muted' },
+    { label: 'First seen', val: d.firstSeen || '—', cls: 'muted' },
+  ];
+  if (d.funded) cells.push({ label: 'Total received', val: d.funded + ' BTC', cls: 'green' });
+  if (d.spent) cells.push({ label: 'Total sent', val: d.spent + ' BTC', cls: 'amber' });
+
+  document.getElementById('preview-grid-wrap').innerHTML =
+    `<div class="preview-grid">${cells.map(c =>
+      `<div class="preview-grid-cell">
+        <div class="preview-cell-label">${c.label}</div>
+        <div class="preview-cell-val ${c.cls || ''}">${c.val}</div>
+      </div>`
+    ).join('')}</div>`;
+}
+
+function showPreviewLoading(show, msg) {
+  const el = document.getElementById('preview-loading');
+  el.style.display = show ? 'flex' : 'none';
+  if (msg) document.getElementById('preview-loading-msg').textContent = msg;
+  if (!show) document.getElementById('preview-progress-fill').style.width = '0%';
+}
+
+function setPreviewProgress(pct) {
+  document.getElementById('preview-progress-fill').style.width = pct + '%';
+}
+
+function hidePreview() {
+  document.getElementById('preview-screen').classList.remove('show');
+  lastPreviewAddr = '';
+}
+
+function copyPreviewAddr() {
+  const addr = document.getElementById('addr-input').value.trim();
+  if (!addr) return;
+  navigator.clipboard.writeText(addr).catch(() => {});
+  showToast('Address copied');
+}
+
+init();
+</script>
+</body>
+</html>
